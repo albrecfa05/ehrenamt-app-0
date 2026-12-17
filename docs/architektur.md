@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Grundgerüst. Fachliche Funktionen kommen noch dazu; diese Seite wird mit ihnen aktualisiert.
+Stand: Fundament – Konten, Anmeldung, Bereiche, Ämter, Berechtigungen und Protokoll. Fachfunktionen (Aufgaben, Abläufe, Ablage …) bauen darauf auf.
 
 ## Überblick
 
@@ -15,15 +15,16 @@ flowchart LR
     end
 
     user -->|HTTPS| fe
-    fe -->|"/api/* (JSON)"| be
-    be -->|pgx| db
+    fe -->|"/api/* (JSON, Session-Cookie)"| be
+    be -->|pgx / sqlc| db
 ```
 
-- **Frontend** – Single-Page-App. Spricht ausschließlich über `/api/*` mit dem Backend. Kein direkter Datenbankzugriff, keine Geschäftsregeln, die nicht auch im Backend geprüft werden.
-- **Backend** – Ein Go-Binary. Hält alle Geschäftsregeln, Berechtigungen und Validierung. Führt beim Start die Datenbankmigrationen aus.
+- **Frontend** – Single-Page-App. Spricht ausschließlich über `/api/*` mit dem Backend. Zugriffsregeln im Frontend dienen nur der Bedienbarkeit.
+- **Backend** – ein Go-Binary, ein „modularer Monolith“: jedes Fachgebiet ist ein eigenes Paket. Hält alle Geschäftsregeln, Berechtigungen und Validierung. Migriert die Datenbank beim Start.
 - **PostgreSQL** – einzige Datenhaltung. Schema nur über Migrationen.
+- **API-Vertrag** – [`backend/api/openapi.yaml`](../backend/api/openapi.yaml). Backend-Interfaces und Frontend-Client werden daraus generiert ([ADR-0009](adr/0009-openapi-spec-first.md)).
 
-Frontend und Backend erscheinen dem Browser unter **einem Origin**: lokal leitet der Vite-Dev-Server `/api` an das Backend weiter, in Produktion übernimmt das nginx im Frontend-Image (oder ein vorgeschalteter Reverse Proxy). Dadurch brauchen wir kein CORS und können später Cookies mit `SameSite=Strict` verwenden.
+Frontend und Backend erscheinen dem Browser unter **einem Origin**: lokal leitet Vite `/api` an das Backend weiter, in Produktion das nginx im Frontend-Image oder ein vorgeschalteter Reverse Proxy. Dadurch kein CORS, und das Session-Cookie kann `SameSite=Strict` sein.
 
 ## Lokale Laufzeit
 
@@ -41,42 +42,71 @@ flowchart LR
     dev -.Bind-Mount.-> api
 ```
 
-Details zu Ports, Befehlen und Fehlersuche: [lokale-entwicklung.md](lokale-entwicklung.md).
+Details: [lokale-entwicklung.md](lokale-entwicklung.md).
 
 ## Ablauf einer Anfrage
 
 ```mermaid
 sequenceDiagram
     participant B as Browser
-    participant F as Frontend (React Query)
-    participant H as Backend: httpapi
+    participant M as Middleware
+    participant V as OpenAPI-Validator
+    participant H as Handler (Fachpaket)
+    participant S as Service (Fachpaket)
     participant D as PostgreSQL
-    B->>F: Seite öffnen
-    F->>H: GET /api/health
-    H->>D: Ping
-    D-->>H: ok
-    H-->>F: 200 {"status":"ok","database":"ok"}
-    F-->>B: Status anzeigen
+    B->>M: PUT /api/areas/7 (Cookie)
+    M->>D: Session-Token-Hash → Konto
+    M->>M: Principal in den Kontext,<br/>Pflicht-Passwortwechsel prüfen
+    M->>V: weiter
+    V->>V: Schema + security prüfen<br/>(400 / 401)
+    V->>H: gültige, typisierte Anfrage
+    H->>S: Update(principal, id, input)
+    S->>S: Berechtigung prüfen (403)
+    S->>D: BEGIN · UPDATE areas · INSERT audit_log · COMMIT
+    S-->>H: Ergebnis
+    H-->>B: 200 JSON
 ```
 
-Jede Anfrage durchläuft im Backend die Middleware-Kette `Recover → RequestID → Request-Log` und landet dann im Handler.
+Fehler aus allen Schichten landen im zentralen Error-Handler und werden zu `{"code","message"}` mit passendem Status (`invalid` 400, `unauthenticated` 401, `forbidden`/`password_change_required` 403, `not_found` 404, `conflict` 409, `rate_limited` 429).
 
 ## Backend (`backend/`)
 
 ```
 backend/
-  cmd/server/            Einstieg: Konfiguration, Logger, Migration, DB-Pool, HTTP-Server, Shutdown
-  internal/config/       Konfiguration aus Umgebungsvariablen
-  internal/database/     pgx-Pool und Migrationen (eingebettet per go:embed)
-    migrations/          NNNNNN_name.up.sql / .down.sql
-  internal/httpapi/      Echo-Server, Middleware, Routen unter /api
+  api/openapi.yaml          API-Vertrag (Quelle der Wahrheit)
+  cmd/server/               Einstieg: Konfiguration, Migration, Pool, HTTP-Server
+  internal/
+    app/                    Verdrahtung: Services + Handler → ein http.Handler
+    api/                    generiert (oapi-codegen): Modelle, Strict-Server-Interface
+    store/                  generiert (sqlc): typisierte Queries; queries/*.sql von Hand
+    platform/
+      config/               Umgebungsvariablen
+      database/             Pool, Migrationen (go:embed), InTx
+      httpapi/              Echo, Middleware-Kette, Validator, Fehlerformat
+    apperr/                 Fehler mit stabilem Code und deutscher Meldung
+    access/                 Principal, Rollen, Bereichssichtbarkeit
+    audit/                  Protokoll schreiben (in der Transaktion) und lesen
+    auth/                   Passwörter, Sessions, Login, Ersteinrichtung, Middleware
+    users/                  Kontoverwaltung (Admins)
+    areas/                  Bereiche und Ämter
+    system/                 Health-Check
+    testsupport/            frische Testdatenbank je Test
 ```
 
-Regeln:
+**Aufbau eines Fachpakets** (z. B. `areas`):
 
-- `internal/httpapi` kennt HTTP, aber keine SQL-Details. Handler hängen von kleinen Interfaces ab (z. B. `Pinger`), damit sie ohne Datenbank testbar sind.
-- Fachlogik bekommt eigene Pakete unter `internal/<fachgebiet>/` (z. B. `internal/tasks`). Sie definieren die Interfaces, die die Datenbankschicht erfüllt. Siehe [ADR-0003](adr/0003-go-backend.md).
-- Migrationen sind unveränderlich, sobald sie auf `main` sind. Änderungen am Schema immer als neue Migration.
+- `service.go` – Fachlogik. Erhält den `access.Principal`, prüft Berechtigungen, validiert fachlich, schreibt über `database.InTx` und `audit.Record`.
+- `handler.go` – implementiert die generierten Operationen, übersetzt zwischen API-Typen und Service.
+- SQL liegt in `internal/store/queries/<fachgebiet>.sql`.
+
+**Ein neues Fachpaket anlegen:**
+
+1. Endpunkte in `api/openapi.yaml` beschreiben.
+2. Migration in `internal/platform/database/migrations/` und Queries in `internal/store/queries/` ergänzen.
+3. `make gen`.
+4. Paket `internal/<fachgebiet>/` mit `service.go` und `handler.go`; Handler in `internal/app/app.go` einbetten.
+5. Integrationstest in `internal/app/app_test.go` (oder im Paket) gegen die echte Datenbank, inklusive Berechtigungsfällen.
+6. Diese Seite und ggf. [berechtigungen.md](berechtigungen.md) aktualisieren.
 
 ### Konfiguration
 
@@ -86,35 +116,97 @@ Regeln:
 | `PORT` | `8080` | HTTP-Port |
 | `LOG_FORMAT` | `json` | `json` (Produktion) oder `text` (lokal) |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `SESSION_TTL` | `720h` | Gültigkeit einer Anmeldung |
+| `COOKIE_SECURE` | `true` | `false` nur lokal ohne HTTPS |
 
-### HTTP-Schnittstelle
+## Datenmodell
 
-| Methode | Pfad | Antwort |
-| --- | --- | --- |
-| `GET` | `/api/health` | `200 {"status":"ok","database":"ok"}` oder `503 {"status":"degraded","database":"unreachable"}` |
+```mermaid
+erDiagram
+    users ||--o{ sessions : "hat"
+    users ||--o{ user_areas : "ist zugeordnet"
+    areas ||--o{ user_areas : ""
+    areas ||--o{ offices : "hat"
+    users |o--o{ offices : "Inhaber / Vertretung"
+    users |o--o{ audit_log : "handelt"
+    areas |o--o{ audit_log : "betrifft"
+
+    users {
+        bigint id PK
+        text username UK "klein geschrieben"
+        text display_name
+        text password_hash "argon2id"
+        text role "admin | contributor"
+        bool active
+        bool must_change_password
+    }
+    sessions {
+        bytea token_hash PK "sha256"
+        bigint user_id FK
+        timestamptz expires_at
+    }
+    areas {
+        bigint id PK
+        text name UK
+        text kind "club | district"
+        bool active
+    }
+    offices {
+        bigint id PK
+        bigint area_id FK
+        text name "eindeutig je Bereich"
+        bigint holder_id FK
+        bigint deputy_id FK
+    }
+    audit_log {
+        bigint id PK
+        timestamptz occurred_at
+        bigint actor_id FK
+        text action
+        text entity_type
+        bigint entity_id
+        bigint area_id FK
+        text summary
+        jsonb details
+    }
+```
+
+Dazu `login_failures` (Fehlversuche für die Anmeldesperre) und `schema_migrations` (golang-migrate). `audit_log` ist per Trigger nur anhängend ([ADR-0012](adr/0012-protokoll.md)). Konten werden nie gelöscht, nur deaktiviert.
 
 ## Frontend (`frontend/`)
 
 ```
 frontend/src/
-  main.tsx               Einstieg, Fonts, Provider
-  app/                   App-Rahmen: Providers (React Query, MUI-Theme), Layout, Theme
-  api/                   fetch-Wrapper für /api
-  features/<feature>/    Komponenten, Hooks und Tests eines Fachbereichs
+  main.tsx                  Query-Client, Router, zentrale Behandlung von 401 / Passwortwechsel
+  app/
+    router.tsx              Routen, Auth-Gating in beforeLoad
+    AppShell.tsx            AppBar, Navigation (Drawer), Benutzermenü
+    Providers.tsx, theme.ts
+  api/
+    gen/                    generiert (hey-api): Typen, SDK, TanStack-Query-Optionen
+    errors.ts               Fehlercodes und Meldungen
+  features/<feature>/       Seiten, Dialoge, Hooks und Tests eines Fachbereichs
+  shared/                   wirklich geteilte UI-Bausteine und Formatierung
 ```
+
+| Pfad | Seite | Zugriff |
+| --- | --- | --- |
+| `/einrichtung` | Ersteinrichtung | nur solange kein Konto existiert |
+| `/anmelden` | Anmeldung | ohne Anmeldung |
+| `/` | Start: eigene Bereiche, Systemstatus | angemeldet |
+| `/bereiche` | Bereiche & Ämter | angemeldet (Bearbeiten: Admin) |
+| `/passwort` | Passwort ändern (Pflicht bei vorläufigem Passwort) | angemeldet |
+| `/konten` | Konten | Admin |
+| `/protokoll` | Protokoll | Admin |
 
 Regeln:
 
-- UI-Komponenten kommen aus **MUI** ([ADR-0004](adr/0004-react-mui-frontend.md)). Eigene Komponenten nur, wenn MUI nichts Passendes hat. Farben, Abstände und Typografie über das Theme in `app/theme.ts`, nicht per Hand.
-- Serverzustand läuft über **TanStack Query** (`useQuery`/`useMutation`); kein zweiter Cache in eigenem State.
-- Ein Feature-Ordner enthält alles, was zu diesem Fachbereich gehört, inklusive Tests (`*.test.tsx`).
-
-## Datenbank
-
-Aktuell existiert nur die Baseline-Tabelle `app_info` (Schema-Kennung). Fachtabellen entstehen mit den ersten Features. Die Tabelle `schema_migrations` verwaltet golang-migrate.
+- UI-Komponenten aus **MUI**, Anpassungen über `app/theme.ts` ([ADR-0004](adr/0004-react-mui-frontend.md)).
+- Serverzustand über die generierten TanStack-Query-Optionen (`listAreasOptions()`, `createAreaMutation()` …). Nach Mutationen die betroffenen Query-Keys invalidieren.
+- Das eigene Konto liegt unter dem Query-Key `["me"]` und wird bei Anmeldung, Abmeldung und Konto-/Bereichsänderungen aktualisiert.
 
 ## Offene Architekturthemen
 
-- Authentifizierung und Rollen (Pilot: eigene Konten mit Passwort; siehe [fachlicher-umfang.md](fachlicher-umfang.md)).
-- Deployment auf einen Server (Reverse Proxy mit HTTPS, Backups der Datenbank).
-- API-Vertrag: OpenAPI-Spezifikation mit generiertem TS-Client, sobald es mehr als eine Handvoll Endpunkte gibt.
+- Deployment auf einen Server: Reverse Proxy mit HTTPS, vertrauenswürdige Proxy-IP für die Anmeldesperre, getrennte Migrations- und App-Rolle, Backups.
+- Anmeldung über Microsoft 365 / Entra ID als zusätzlicher Weg ([ADR-0008](adr/0008-eigene-konten-und-sessions.md)).
+- Code-Splitting im Frontend, sobald mehr Seiten dazukommen (aktuell ein Bundle von ca. 700 kB, 220 kB gzip).

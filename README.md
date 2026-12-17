@@ -2,13 +2,13 @@
 
 Web-App, die die Ehrenamtsaufgaben aus Verein und Bezirk an einer Stelle bündelt: Aufgaben, wiederkehrende Abläufe, Vorlagen, Ablage und Protokoll. Neuaufbau des Pilots [`albrecfa05/ehrenamt-app`](https://github.com/albrecfa05/ehrenamt-app).
 
-**Stand:** Grundgerüst – Frontend, Backend und Datenbank laufen zusammen, fachliche Funktionen folgen.
+**Stand:** Fundament – Anmeldung, Konten, Bereiche und Ämter, Berechtigungen und ein unveränderliches Protokoll. Fachfunktionen (Aufgaben, Abläufe, Ablage …) folgen.
 
 | Teil | Technik | Ordner |
 | --- | --- | --- |
 | Frontend | React, TypeScript, Vite, MUI | [`frontend/`](frontend/) |
-| Backend | Go, Echo, pgx | [`backend/`](backend/) |
-| Datenbank | PostgreSQL | Migrationen in [`backend/internal/database/migrations/`](backend/internal/database/migrations/) |
+| Backend | Go, Echo, pgx, sqlc, OpenAPI | [`backend/`](backend/) |
+| Datenbank | PostgreSQL | Migrationen in [`backend/internal/platform/database/migrations/`](backend/internal/platform/database/migrations/) |
 | Doku | Architektur, ADRs, Anleitungen | [`docs/`](docs/README.md) |
 
 ## Schnellstart
@@ -27,7 +27,7 @@ Danach:
 - API: http://localhost:18080/api/health
 - PostgreSQL: `localhost:55432`, Benutzer/Passwort/Datenbank `ehrenamt`
 
-Die Startseite zeigt, ob Backend und Datenbank erreichbar sind. Code in `backend/` und `frontend/` wird bei Änderungen automatisch neu geladen.
+Beim ersten Aufruf führt die App durch die **Ersteinrichtung** (erstes Admin-Konto). Danach legst du unter „Bereiche & Ämter“ Vereine bzw. den Bezirk an und unter „Konten“ weitere Personen. Code in `backend/` und `frontend/` wird bei Änderungen automatisch neu geladen.
 
 Stoppen mit `Strg+C` bzw. `make down`. Alle lokalen Daten löschen: `make reset`.
 
@@ -40,7 +40,8 @@ make down     # stoppen, Daten bleiben
 make logs     # Logs verfolgen
 make psql     # Datenbank-Shell
 make reset    # stoppen und lokale Daten löschen
-make test     # Unit-Tests (braucht Go und pnpm lokal)
+make gen      # Code aus OpenAPI-Spezifikation und SQL neu erzeugen
+make test     # Tests (braucht Go und pnpm lokal, startet Postgres)
 make check    # Lint, Typecheck, Tests, Builds
 make ci       # check plus Produktions-Images, wie die CI
 ```
@@ -50,6 +51,8 @@ Ports anpassen: `cp .env.example .env` und Werte ändern. Entwicklung ohne Docke
 ## Weiterlesen
 
 - [Architektur](docs/architektur.md) – Überblick mit Diagrammen, Aufbau von Backend und Frontend
+- [Berechtigungen](docs/berechtigungen.md) – Rollen und wer was darf
+- [API-Vertrag](backend/api/openapi.yaml)
 - [Entscheidungen (ADRs)](docs/adr/README.md)
 - [Fachlicher Umfang](docs/fachlicher-umfang.md)
 - [AGENTS.md](AGENTS.md) – Regeln für die Arbeit im Repository (für Menschen und Coding-Agents)

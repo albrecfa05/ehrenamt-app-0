@@ -24,6 +24,7 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-ehrenamt}:${POSTGRES_PASSWORD:-ehrenamt}@db:5432/${POSTGRES_DB:-ehrenamt}?sslmode=disable
       LOG_FORMAT: text
+      COOKIE_SECURE: "false"
       LOG_LEVEL: ${LOG_LEVEL:-debug}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-18080}:8080"

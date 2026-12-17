@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/albrecfa05/ehrenamt-app-0/backend/internal/config"
-	"github.com/albrecfa05/ehrenamt-app-0/backend/internal/database"
-	"github.com/albrecfa05/ehrenamt-app-0/backend/internal/httpapi"
+	"github.com/albrecfa05/ehrenamt-app-0/backend/internal/app"
+	"github.com/albrecfa05/ehrenamt-app-0/backend/internal/platform/config"
+	"github.com/albrecfa05/ehrenamt-app-0/backend/internal/platform/database"
 )
 
 func main() {
@@ -42,11 +42,20 @@ func run() error {
 	}
 	defer pool.Close()
 
-	srv := httpapi.New(pool, logger)
+	handler, err := app.NewHTTPHandler(pool, logger, app.Options{SessionTTL: cfg.SessionTTL, SecureCookie: cfg.CookieSecure})
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("listening", "port", cfg.Port)
-		if err := srv.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 	}()

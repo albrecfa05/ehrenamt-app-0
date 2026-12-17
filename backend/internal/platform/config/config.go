@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
-	Port        string
-	DatabaseURL string
-	LogFormat   string
-	LogLevel    slog.Level
+	Port         string
+	DatabaseURL  string
+	LogFormat    string
+	LogLevel     slog.Level
+	SessionTTL   time.Duration
+	CookieSecure bool
 }
 
 func Load() (Config, error) {
@@ -31,6 +35,18 @@ func Load() (Config, error) {
 	if err := cfg.LogLevel.UnmarshalText([]byte(strings.ToUpper(getenv("LOG_LEVEL", "info")))); err != nil {
 		return Config{}, fmt.Errorf("LOG_LEVEL: %w", err)
 	}
+
+	ttl, err := time.ParseDuration(getenv("SESSION_TTL", "720h"))
+	if err != nil || ttl <= 0 {
+		return Config{}, fmt.Errorf("SESSION_TTL must be a positive duration like 720h, got %q", os.Getenv("SESSION_TTL"))
+	}
+	cfg.SessionTTL = ttl
+
+	secure, err := strconv.ParseBool(getenv("COOKIE_SECURE", "true"))
+	if err != nil {
+		return Config{}, fmt.Errorf("COOKIE_SECURE: %w", err)
+	}
+	cfg.CookieSecure = secure
 
 	return cfg, nil
 }

@@ -1,6 +1,6 @@
 # 0003: Backend in Go mit Echo, pgx, golang-migrate und slog
 
-- **Status:** angenommen
+- **Status:** angenommen, teilweise ersetzt durch [0010](0010-sqlc.md) (sqlc statt handgeschriebener Persistenz-Interfaces)
 - **Datum:** 2026-12-17
 
 ## Kontext
