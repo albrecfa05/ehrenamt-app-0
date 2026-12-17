@@ -1,0 +1,9 @@
+/data/
+/data-*/
+*.sqlite*
+.env
+/vereinxeins
+*.exe
+node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
