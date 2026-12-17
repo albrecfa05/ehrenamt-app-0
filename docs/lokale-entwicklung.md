@@ -21,6 +21,8 @@ Die Ports sind nur auf `127.0.0.1` gebunden, also nicht aus dem Netzwerk erreich
 
 **Erste Anmeldung:** Bei leerer Datenbank öffnet die App die **Ersteinrichtung**. Dort legst du das erste Admin-Konto an. Danach unter „Bereiche & Ämter“ einen Verein oder Bezirk anlegen und unter „Konten“ weitere Personen. Neue Konten bekommen ein vorläufiges Passwort, das bei der ersten Anmeldung geändert werden muss.
 
+**Demodaten:** `make seed` legt in einer leeren Datenbank drei Konten (`admin`, `zuarbeit`, `bezirk`, Passwort jeweils `<name>-passwort`), drei Bereiche und einige Ämter an. Der Seed läuft über die regulären Services, die Einträge erscheinen also auch im Protokoll. Ist die Datenbank nicht leer, bricht er ab; vorher `make reset` und `make up`. Die Konten und Daten stehen in `backend/internal/devseed/devseed.go`. Das Produktions-Image enthält den Seed nicht.
+
 Beide Anwendungen laden Codeänderungen automatisch neu:
 
 - **Backend:** `air` baut und startet neu, sobald sich eine `.go`- oder `.sql`-Datei ändert. Neue Migrationen werden dabei direkt angewendet.
@@ -37,6 +39,7 @@ Beide Anwendungen laden Codeänderungen automatisch neu:
 | `make logs` | Logs aller Dienste verfolgen |
 | `make psql` | psql in der laufenden Datenbank |
 | `make reset` | Stoppen und **alle lokalen Daten löschen** (Datenbank-Volume) |
+| `make seed` | Demokonten, Bereiche und Ämter in eine leere Datenbank schreiben (nur Entwicklung) |
 | `make gen` | Code aus OpenAPI und SQL neu erzeugen |
 | `make test` | Backend-Tests (gegen Postgres) und Frontend-Tests |
 | `make lint` | `go vet`, `gofmt`, ESLint, TypeScript |
@@ -87,4 +90,4 @@ Danach `make gen`, damit sqlc das neue Schema kennt. Das Backend wendet Migratio
 - **`port is already allocated`** – ein anderer Prozess nutzt den Host-Port. Port in `.env` ändern.
 - **Backend startet nicht, `apply migrations: … Dirty database`** – eine Migration ist halb fehlgeschlagen. Lokal am einfachsten `make reset` und neu starten.
 - **Frontend zeigt „Backend: nicht erreichbar“** – `docker compose logs backend` prüfen; meist ein Kompilierfehler, den `air` im Log ausgibt.
-- **Admin-Passwort vergessen (lokal)** – `make reset` und Ersteinrichtung neu durchlaufen.
+- **Admin-Passwort vergessen (lokal)** – `make reset`, `make up`, dann `make seed` oder Ersteinrichtung neu durchlaufen.

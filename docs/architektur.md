@@ -75,6 +75,7 @@ Fehler aus allen Schichten landen im zentralen Error-Handler und werden zu `{"co
 backend/
   api/openapi.yaml          API-Vertrag (Quelle der Wahrheit)
   cmd/server/               Einstieg: Konfiguration, Migration, Pool, HTTP-Server
+  cmd/seed/                 Demodaten für die lokale Entwicklung (make seed)
   internal/
     app/                    Verdrahtung: Services + Handler → ein http.Handler
     api/                    generiert (oapi-codegen): Modelle, Strict-Server-Interface
@@ -90,6 +91,7 @@ backend/
     users/                  Kontoverwaltung (Admins)
     areas/                  Bereiche und Ämter
     system/                 Health-Check
+    devseed/                Demokonten und -bereiche über die regulären Services
     testsupport/            frische Testdatenbank je Test
 ```
 

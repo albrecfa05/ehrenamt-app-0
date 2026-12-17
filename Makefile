@@ -3,7 +3,7 @@ COMPOSE := docker compose
 SQLC_IMAGE := sqlc/sqlc:1.31.1
 TEST_DATABASE_URL ?= postgres://ehrenamt:ehrenamt@localhost:$${POSTGRES_PORT:-55432}/postgres?sslmode=disable
 
-.PHONY: help up down logs reset psql gen gen-check test test-backend test-frontend lint check ci
+.PHONY: help up down logs reset seed psql gen gen-check test test-backend test-frontend lint check ci
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-15s %s\n", $$1, $$2}'
@@ -19,6 +19,10 @@ logs: ## Follow logs of all services
 
 reset: ## Stop and delete all local data, including the database
 	$(COMPOSE) down --volumes
+
+seed: ## Fill an empty local database with demo accounts and areas (development only)
+	$(COMPOSE) up -d --wait db
+	$(COMPOSE) run --rm --no-deps backend go run ./cmd/seed
 
 psql: ## Open psql in the running database container
 	$(COMPOSE) exec db sh -c 'psql -U $$POSTGRES_USER -d $$POSTGRES_DB'

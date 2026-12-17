@@ -27,7 +27,15 @@ Danach:
 - API: http://localhost:18080/api/health
 - PostgreSQL: `localhost:55432`, Benutzer/Passwort/Datenbank `ehrenamt`
 
-Beim ersten Aufruf führt die App durch die **Ersteinrichtung** (erstes Admin-Konto). Danach legst du unter „Bereiche & Ämter“ Vereine bzw. den Bezirk an und unter „Konten“ weitere Personen. Code in `backend/` und `frontend/` wird bei Änderungen automatisch neu geladen.
+Für feste Testkonten bei leerer Datenbank `make seed` ausführen (nur für die Entwicklung):
+
+| Benutzer | Passwort | Rolle |
+| --- | --- | --- |
+| `admin` | `admin-passwort` | Admin |
+| `zuarbeit` | `zuarbeit-passwort` | Zuarbeit (Musikverein Beispielstadt) |
+| `bezirk` | `bezirk-passwort` | Zuarbeit (Bezirk Beispielland, Sportverein Beispieldorf) |
+
+Ohne Seed führt die App beim ersten Aufruf durch die **Ersteinrichtung** (erstes Admin-Konto). Danach legst du unter „Bereiche & Ämter“ Vereine bzw. den Bezirk an und unter „Konten“ weitere Personen. Code in `backend/` und `frontend/` wird bei Änderungen automatisch neu geladen.
 
 Stoppen mit `Strg+C` bzw. `make down`. Alle lokalen Daten löschen: `make reset`.
 
@@ -38,6 +46,7 @@ make help     # alle Befehle
 make up       # starten
 make down     # stoppen, Daten bleiben
 make logs     # Logs verfolgen
+make seed     # Demokonten und -bereiche anlegen (leere DB, nur Entwicklung)
 make psql     # Datenbank-Shell
 make reset    # stoppen und lokale Daten löschen
 make gen      # Code aus OpenAPI-Spezifikation und SQL neu erzeugen

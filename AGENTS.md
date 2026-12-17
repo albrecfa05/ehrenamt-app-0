@@ -12,6 +12,7 @@ Code, Tests und Spezifikation bestimmen das tatsächliche Verhalten. Widersprich
 
 ```bash
 make up       # db + backend + frontend mit Hot Reload (Docker)
+make seed     # leere lokale DB: Konten admin, zuarbeit, bezirk (Passwort <name>-passwort)
 make gen      # nach Änderungen an openapi.yaml, queries/*.sql oder Migrationen
 make check    # Lint, Typecheck, Tests (inkl. Postgres), Builds – vor jedem Push
 ```
