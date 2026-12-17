@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-ehrenamt}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ehrenamt}
     ports:
-      - "${POSTGRES_PORT:-55432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +26,7 @@ services:
       LOG_FORMAT: text
       LOG_LEVEL: ${LOG_LEVEL:-debug}
     ports:
-      - "${BACKEND_PORT:-18080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-18080}:8080"
     volumes:
       - ./backend:/app
       - go-mod:/go/pkg/mod
@@ -42,7 +42,7 @@ services:
     environment:
       API_PROXY_TARGET: http://backend:8080
     ports:
-      - "${FRONTEND_PORT:-15173}:5173"
+      - "127.0.0.1:${FRONTEND_PORT:-15173}:5173"
     volumes:
       - ./frontend:/app
       - frontend-node-modules:/app/node_modules

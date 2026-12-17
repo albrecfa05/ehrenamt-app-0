@@ -3,12 +3,12 @@
 ## Voraussetzungen
 
 - Docker mit Compose v2 (Docker Desktop oder OrbStack)
-- Für Tests und Linting außerhalb von Docker: Go (Version aus `backend/go.mod`), Node.js ≥ 22 und pnpm 11 (`npm install -g pnpm@11`)
+- Für Tests und Linting außerhalb von Docker: Go (Version aus `backend/go.mod`), Node.js 24 und pnpm 11 (`npm install -g pnpm@11`)
 
 ## Starten
 
 ```bash
-make up          # = docker compose up --build
+make up          # oder ohne Make: docker compose up --build
 ```
 
 | Dienst | URL auf dem Host | Im Compose-Netz |
@@ -17,7 +17,7 @@ make up          # = docker compose up --build
 | Backend | http://localhost:18080/api/health | `backend:8080` |
 | PostgreSQL | `localhost:55432` (User/Passwort/DB: `ehrenamt`) | `db:5432` |
 
-Die Host-Ports sind bewusst ungewöhnlich gewählt, damit sie nicht mit anderen lokalen Projekten (5432, 8080, 5173) kollidieren. Wer andere Ports möchte: `cp .env.example .env` und dort anpassen.
+Die Ports sind nur auf `127.0.0.1` gebunden, also nicht aus dem Netzwerk erreichbar. Sie sind bewusst ungewöhnlich gewählt, damit sie nicht mit anderen lokalen Projekten (5432, 8080, 5173) kollidieren. Wer andere Ports möchte: `cp .env.example .env` und dort anpassen.
 
 Beide Anwendungen laden Codeänderungen automatisch neu:
 
@@ -37,7 +37,8 @@ Beide Anwendungen laden Codeänderungen automatisch neu:
 | `make reset` | Stoppen und **alle lokalen Daten löschen** (Datenbank-Volume) |
 | `make test` | Unit-Tests Backend und Frontend |
 | `make lint` | `go vet`, `gofmt`, ESLint, TypeScript |
-| `make check` | Alles, was CI prüft |
+| `make check` | Lint, Typecheck, Tests, Builds |
+| `make ci` | `check` plus Produktions-Images, wie die CI |
 
 ## Ohne Docker entwickeln
 

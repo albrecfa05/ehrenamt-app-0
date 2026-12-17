@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down logs reset psql test test-backend test-frontend lint check
+.PHONY: help up down logs reset psql test test-backend test-frontend lint check ci
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-15s %s\n", $$1, $$2}'
@@ -33,5 +33,10 @@ lint: ## Run linters, format and type checks
 	cd backend && go vet ./... && test -z "$$(gofmt -l .)"
 	cd frontend && pnpm lint && pnpm typecheck
 
-check: lint test ## Everything CI runs
+check: lint test ## Lint, type checks, unit tests and frontend build
+	cd backend && go build ./...
 	cd frontend && pnpm build
+
+ci: check ## check plus production image builds, like CI
+	docker build --target prod backend
+	docker build --target prod frontend

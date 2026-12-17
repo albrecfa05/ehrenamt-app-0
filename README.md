@@ -18,7 +18,7 @@ Voraussetzung: Docker mit Compose (Docker Desktop oder OrbStack).
 ```bash
 git clone git@github.com:albrecfa05/ehrenamt-app-0.git
 cd ehrenamt-app-0
-make up
+make up        # ohne Make: docker compose up --build
 ```
 
 Danach:
@@ -41,7 +41,8 @@ make logs     # Logs verfolgen
 make psql     # Datenbank-Shell
 make reset    # stoppen und lokale Daten löschen
 make test     # Unit-Tests (braucht Go und pnpm lokal)
-make check    # Lint, Typecheck, Tests, Build – wie CI
+make check    # Lint, Typecheck, Tests, Builds
+make ci       # check plus Produktions-Images, wie die CI
 ```
 
 Ports anpassen: `cp .env.example .env` und Werte ändern. Entwicklung ohne Docker, Migrationen und Fehlersuche: [docs/lokale-entwicklung.md](docs/lokale-entwicklung.md).
