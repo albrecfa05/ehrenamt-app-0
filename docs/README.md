@@ -4,8 +4,10 @@ Einstieg für Menschen und Agents. Regeln für die Arbeit im Repository stehen i
 
 | Dokument | Inhalt |
 | --- | --- |
-| [architektur.md](architektur.md) | Systemüberblick, Diagramme, Aufbau von Backend und Frontend, Konfiguration, API |
-| [lokale-entwicklung.md](lokale-entwicklung.md) | Starten, Ports, Befehle, Migrationen, Fehlersuche |
+| [architektur.md](architektur.md) | Systemüberblick, Diagramme, Aufbau von Backend und Frontend, Datenmodell, neues Fachpaket anlegen |
+| [berechtigungen.md](berechtigungen.md) | Rollen, Berechtigungsmatrix, Schutzregeln |
+| [../backend/api/openapi.yaml](../backend/api/openapi.yaml) | API-Vertrag |
+| [lokale-entwicklung.md](lokale-entwicklung.md) | Starten, erste Anmeldung, Befehle, Codegenerierung, Tests, Fehlersuche |
 | [fachlicher-umfang.md](fachlicher-umfang.md) | Fachbereiche und Grundsätze aus dem Pilot |
 | [adr/](adr/README.md) | Architecture Decision Records: warum etwas so ist, wie es ist |
 

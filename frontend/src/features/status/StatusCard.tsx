@@ -6,11 +6,18 @@ import Typography from "@mui/material/Typography";
 
 import { useHealth } from "./useHealth";
 
+type State = "pending" | "ok" | "error";
+
 export function StatusCard() {
   const { data, isPending, isError } = useHealth();
 
-  const backend = isPending ? "pending" : isError ? "error" : "ok";
-  const database = data?.database === "ok" ? "ok" : isPending ? "pending" : "error";
+  let backend: State = "ok";
+  let database: State = data?.database === "ok" ? "ok" : "error";
+  if (isPending) {
+    backend = database = "pending";
+  } else if (isError) {
+    backend = database = "error";
+  }
 
   return (
     <Card variant="outlined">
@@ -26,8 +33,6 @@ export function StatusCard() {
     </Card>
   );
 }
-
-type State = "pending" | "ok" | "error";
 
 const stateText: Record<State, string> = { pending: "prüfe …", ok: "erreichbar", error: "nicht erreichbar" };
 const stateColor = { pending: "default", ok: "success", error: "error" } as const;

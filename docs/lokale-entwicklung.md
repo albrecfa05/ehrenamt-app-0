@@ -3,12 +3,12 @@
 ## Voraussetzungen
 
 - Docker mit Compose v2 (Docker Desktop oder OrbStack)
-- Für Tests und Linting außerhalb von Docker: Go (Version aus `backend/go.mod`), Node.js ≥ 22 und pnpm 11 (`npm install -g pnpm@11`)
+- Für Tests, Linting und Codegenerierung außerhalb von Docker: Go (Version aus `backend/go.mod`), Node.js 24 und pnpm 11 (`npm install -g pnpm@11`)
 
 ## Starten
 
 ```bash
-make up          # = docker compose up --build
+make up          # oder ohne Make: docker compose up --build
 ```
 
 | Dienst | URL auf dem Host | Im Compose-Netz |
@@ -17,7 +17,9 @@ make up          # = docker compose up --build
 | Backend | http://localhost:18080/api/health | `backend:8080` |
 | PostgreSQL | `localhost:55432` (User/Passwort/DB: `ehrenamt`) | `db:5432` |
 
-Die Host-Ports sind bewusst ungewöhnlich gewählt, damit sie nicht mit anderen lokalen Projekten (5432, 8080, 5173) kollidieren. Wer andere Ports möchte: `cp .env.example .env` und dort anpassen.
+Die Ports sind nur auf `127.0.0.1` gebunden, also nicht aus dem Netzwerk erreichbar. Sie sind bewusst ungewöhnlich gewählt, damit sie nicht mit anderen lokalen Projekten (5432, 8080, 5173) kollidieren. Wer andere Ports möchte: `cp .env.example .env` und dort anpassen.
+
+**Erste Anmeldung:** Bei leerer Datenbank öffnet die App die **Ersteinrichtung**. Dort legst du das erste Admin-Konto an. Danach unter „Bereiche & Ämter“ einen Verein oder Bezirk anlegen und unter „Konten“ weitere Personen. Neue Konten bekommen ein vorläufiges Passwort, das bei der ersten Anmeldung geändert werden muss.
 
 Beide Anwendungen laden Codeänderungen automatisch neu:
 
@@ -35,9 +37,28 @@ Beide Anwendungen laden Codeänderungen automatisch neu:
 | `make logs` | Logs aller Dienste verfolgen |
 | `make psql` | psql in der laufenden Datenbank |
 | `make reset` | Stoppen und **alle lokalen Daten löschen** (Datenbank-Volume) |
-| `make test` | Unit-Tests Backend und Frontend |
+| `make gen` | Code aus OpenAPI und SQL neu erzeugen |
+| `make test` | Backend-Tests (gegen Postgres) und Frontend-Tests |
 | `make lint` | `go vet`, `gofmt`, ESLint, TypeScript |
-| `make check` | Alles, was CI prüft |
+| `make check` | Lint, Typecheck, Tests, Builds |
+| `make ci` | `check` plus Prüfung auf veralteten generierten Code und Produktions-Images, wie die CI |
+
+## Codegenerierung
+
+Drei Dinge werden generiert und eingecheckt. Nie von Hand ändern:
+
+| Quelle | Werkzeug | Ergebnis |
+| --- | --- | --- |
+| `backend/api/openapi.yaml` | `oapi-codegen` (als `go tool`) | `backend/internal/api/api.gen.go` |
+| `backend/internal/store/queries/*.sql` + Migrationen | `sqlc` (Docker-Image) | `backend/internal/store/*.gen.go` |
+| `backend/api/openapi.yaml` | `@hey-api/openapi-ts` | `frontend/src/api/gen/` |
+
+Nach jeder Änderung an Spezifikation, Queries oder Migrationen: `make gen`. Die CI schlägt fehl, wenn generierter Code nicht zum Stand der Quellen passt.
+
+## Tests
+
+- **Backend:** Die Tests laufen gegen echtes PostgreSQL. Jeder Test bekommt eine eigene, frisch migrierte Datenbank, die danach gelöscht wird. `make test-backend` startet dafür den `db`-Container und setzt `TEST_DATABASE_URL`. Ohne diese Variable werden Datenbanktests übersprungen.
+- **Frontend:** Vitest mit Testing Library, ohne Backend (`fetch` wird gemockt). `src/app/router.test.tsx` rendert die echte App mit dem echten Router.
 
 ## Ohne Docker entwickeln
 
@@ -45,23 +66,25 @@ Nur die Datenbank in Docker, Backend und Frontend nativ:
 
 ```bash
 docker compose up -d db
-cd backend && DATABASE_URL='postgres://ehrenamt:ehrenamt@localhost:55432/ehrenamt?sslmode=disable' LOG_FORMAT=text go run ./cmd/server
+cd backend && DATABASE_URL='postgres://ehrenamt:ehrenamt@localhost:55432/ehrenamt?sslmode=disable' \
+  LOG_FORMAT=text COOKIE_SECURE=false go run ./cmd/server
 cd frontend && pnpm install && pnpm dev     # http://localhost:5173, /api → localhost:8080
 ```
 
 ## Neue Migration anlegen
 
-Dateien in `backend/internal/database/migrations/` mit der nächsten fortlaufenden Nummer:
+Dateien in `backend/internal/platform/database/migrations/` mit der nächsten fortlaufenden Nummer:
 
 ```
-000002_create_tasks.up.sql
-000002_create_tasks.down.sql
+000003_create_tasks.up.sql
+000003_create_tasks.down.sql
 ```
 
-Das Backend wendet sie beim nächsten Start (bzw. beim Hot Reload) an. Bereits gemergte Migrationen nie ändern.
+Danach `make gen`, damit sqlc das neue Schema kennt. Das Backend wendet Migrationen beim nächsten Start bzw. Hot Reload an. Bereits gemergte Migrationen nie ändern.
 
 ## Fehlersuche
 
 - **`port is already allocated`** – ein anderer Prozess nutzt den Host-Port. Port in `.env` ändern.
 - **Backend startet nicht, `apply migrations: … Dirty database`** – eine Migration ist halb fehlgeschlagen. Lokal am einfachsten `make reset` und neu starten.
 - **Frontend zeigt „Backend: nicht erreichbar“** – `docker compose logs backend` prüfen; meist ein Kompilierfehler, den `air` im Log ausgibt.
+- **Admin-Passwort vergessen (lokal)** – `make reset` und Ersteinrichtung neu durchlaufen.

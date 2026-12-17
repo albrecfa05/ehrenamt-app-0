@@ -1,0 +1,553 @@
+openapi: 3.0.3
+info:
+  title: Ehrenamt API
+  version: 0.1.0
+  description: HTTP API of the Ehrenamt app. Source of truth for backend handlers and the frontend client.
+
+security:
+  - sessionCookie: []
+
+tags:
+  - name: system
+  - name: auth
+  - name: users
+  - name: areas
+  - name: audit
+
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      tags: [system]
+      security: []
+      responses:
+        "200":
+          description: Backend and database are reachable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Backend is up, database is not.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /api/setup:
+    get:
+      operationId: getSetupStatus
+      tags: [auth]
+      security: []
+      responses:
+        "200":
+          description: Whether the first admin account still has to be created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupStatus" }
+    post:
+      operationId: completeSetup
+      tags: [auth]
+      security: []
+      description: Creates the first admin account and signs it in. Only possible while no account exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupRequest" }
+      responses:
+        "201":
+          description: Admin created and signed in.
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      responses:
+        "204":
+          description: Session ended.
+          headers:
+            Set-Cookie: { schema: { type: string } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      responses:
+        "200":
+          description: The signed-in account and the areas it can access.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/auth/password:
+    put:
+      operationId: changePassword
+      tags: [auth]
+      description: Changes the own password and ends all other sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "204": { description: Password changed. }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      responses:
+        "200":
+          description: All accounts. Admins only.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createUser
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUserRequest" }
+      responses:
+        "201":
+          description: Account created with a one-time temporary password.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserWithTemporaryPassword" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/users/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: updateUser
+      tags: [users]
+      description: Deactivating an account ends all its sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserRequest" }
+      responses:
+        "200":
+          description: Updated account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/users/{userId}/password-reset:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: resetUserPassword
+      tags: [users]
+      description: Sets a new temporary password, ends all sessions of the account and forces a password change.
+      responses:
+        "200":
+          description: New temporary password, shown once.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserWithTemporaryPassword" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/areas:
+    get:
+      operationId: listAreas
+      tags: [areas]
+      description: Areas visible to the caller. Admins also see inactive areas.
+      responses:
+        "200":
+          description: Areas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Area" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createArea
+      tags: [areas]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AreaInput" }
+      responses:
+        "201":
+          description: Created area.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Area" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/areas/{areaId}:
+    parameters:
+      - $ref: "#/components/parameters/AreaId"
+    put:
+      operationId: updateArea
+      tags: [areas]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateAreaRequest" }
+      responses:
+        "200":
+          description: Updated area.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Area" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/areas/{areaId}/offices:
+    parameters:
+      - $ref: "#/components/parameters/AreaId"
+    get:
+      operationId: listOffices
+      tags: [areas]
+      responses:
+        "200":
+          description: Offices of the area.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Office" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createOffice
+      tags: [areas]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficeInput" }
+      responses:
+        "201":
+          description: Created office.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Office" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/offices/{officeId}:
+    parameters:
+      - $ref: "#/components/parameters/OfficeId"
+    put:
+      operationId: updateOffice
+      tags: [areas]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfficeInput" }
+      responses:
+        "200":
+          description: Updated office.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Office" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteOffice
+      tags: [areas]
+      responses:
+        "204": { description: Office deleted. }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/audit:
+    get:
+      operationId: listAuditEntries
+      tags: [audit]
+      description: Newest first. Admins only.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: before
+          in: query
+          description: Return entries with an id lower than this (pagination cursor).
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: A page of audit entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ehrenamt_session
+
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    AreaId:
+      name: areaId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    OfficeId:
+      name: officeId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+
+  responses:
+    Error:
+      description: Error.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable code, e.g. unauthenticated, forbidden, not_found, invalid, conflict, rate_limited, password_change_required.
+        message:
+          type: string
+          description: Human-readable message in German.
+
+    Health:
+      type: object
+      required: [status, database]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        database: { type: string, enum: [ok, unreachable] }
+
+    SetupStatus:
+      type: object
+      required: [required]
+      properties:
+        required: { type: boolean }
+
+    Username:
+      type: string
+      pattern: "^[A-Za-z0-9._-]{3,64}$"
+      description: Case-insensitive, stored in lower case.
+    DisplayName:
+      type: string
+      minLength: 1
+      maxLength: 120
+    Password:
+      type: string
+      minLength: 8
+      maxLength: 256
+
+    SetupRequest:
+      type: object
+      required: [username, displayName, password]
+      properties:
+        username: { $ref: "#/components/schemas/Username" }
+        displayName: { $ref: "#/components/schemas/DisplayName" }
+        password: { $ref: "#/components/schemas/Password" }
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 1, maxLength: 256 }
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, minLength: 1, maxLength: 256 }
+        newPassword: { $ref: "#/components/schemas/Password" }
+
+    Role:
+      type: string
+      enum: [admin, contributor]
+      description: admin sees and manages everything; contributor sees only assigned areas.
+
+    CurrentUser:
+      type: object
+      required: [id, username, displayName, role, mustChangePassword]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        displayName: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        mustChangePassword: { type: boolean }
+
+    Me:
+      type: object
+      required: [user, areas]
+      properties:
+        user: { $ref: "#/components/schemas/CurrentUser" }
+        areas:
+          type: array
+          items: { $ref: "#/components/schemas/Area" }
+
+    UserRef:
+      type: object
+      required: [id, displayName]
+      properties:
+        id: { type: integer, format: int64 }
+        displayName: { type: string }
+
+    User:
+      type: object
+      required: [id, username, displayName, role, active, mustChangePassword, areaIds, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        displayName: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        active: { type: boolean }
+        mustChangePassword: { type: boolean }
+        areaIds:
+          type: array
+          items: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        lastLoginAt: { type: string, format: date-time }
+
+    CreateUserRequest:
+      type: object
+      required: [username, displayName, role, areaIds]
+      properties:
+        username: { $ref: "#/components/schemas/Username" }
+        displayName: { $ref: "#/components/schemas/DisplayName" }
+        role: { $ref: "#/components/schemas/Role" }
+        areaIds:
+          type: array
+          items: { type: integer, format: int64 }
+
+    UpdateUserRequest:
+      type: object
+      required: [displayName, role, active, areaIds]
+      properties:
+        displayName: { $ref: "#/components/schemas/DisplayName" }
+        role: { $ref: "#/components/schemas/Role" }
+        active: { type: boolean }
+        areaIds:
+          type: array
+          items: { type: integer, format: int64 }
+
+    UserWithTemporaryPassword:
+      type: object
+      required: [user, temporaryPassword]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        temporaryPassword: { type: string }
+
+    AreaKind:
+      type: string
+      enum: [club, district]
+
+    Area:
+      type: object
+      required: [id, name, kind, active]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/AreaKind" }
+        active: { type: boolean }
+
+    AreaInput:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        kind: { $ref: "#/components/schemas/AreaKind" }
+
+    UpdateAreaRequest:
+      type: object
+      required: [name, kind, active]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        kind: { $ref: "#/components/schemas/AreaKind" }
+        active: { type: boolean }
+
+    Office:
+      type: object
+      required: [id, areaId, name]
+      properties:
+        id: { type: integer, format: int64 }
+        areaId: { type: integer, format: int64 }
+        name: { type: string }
+        holder: { $ref: "#/components/schemas/UserRef" }
+        deputy: { $ref: "#/components/schemas/UserRef" }
+
+    OfficeInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        holderId: { type: integer, format: int64 }
+        deputyId: { type: integer, format: int64 }
+
+    AuditEntry:
+      type: object
+      required: [id, occurredAt, actorName, action, entityType, summary, details]
+      properties:
+        id: { type: integer, format: int64 }
+        occurredAt: { type: string, format: date-time }
+        actorId: { type: integer, format: int64 }
+        actorName: { type: string, description: Display name at the time of the action; empty for system actions. }
+        action: { type: string, example: user.created }
+        entityType: { type: string, example: user }
+        entityId: { type: integer, format: int64 }
+        areaId: { type: integer, format: int64 }
+        summary: { type: string, description: Human-readable German summary. }
+        details:
+          type: object
+          additionalProperties: true
+
+    AuditPage:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEntry" }
+        nextBefore:
+          type: integer
+          format: int64
+          description: Pass as `before` to load older entries; absent on the last page.
